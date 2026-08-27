@@ -552,6 +552,11 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                           {task.category}
                         </span>
                         {getPriorityBadge(task.priority)}
+                        {task.hasSpecificReminder && task.specificReminderDate && (
+                          <span className="px-1.5 py-0.2 rounded-xs text-[10px] font-bold bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-200 dark:border-amber-800 flex items-center gap-0.5">
+                            <Bell className="w-2.5 h-2.5 text-amber-600" /> Nhắc: {formatDateVietnamese(task.specificReminderDate)}
+                          </span>
+                        )}
 
                         {/* Overall Status Badge */}
                         {isAllCompleted ? (

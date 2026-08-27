@@ -89,9 +89,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     }
   };
 
-  // Helper to get tasks for a specific date
+  // Helper to get tasks for a specific date (both due date and scheduled reminder date)
   const getTasksForDate = (dateISO: string) => {
-    return safeTasks.filter((t) => isSameDay(t.dueDate, dateISO));
+    return safeTasks.filter(
+      (t) =>
+        isSameDay(t.dueDate, dateISO) ||
+        (t.hasSpecificReminder && t.specificReminderDate && isSameDay(t.specificReminderDate, dateISO))
+    );
   };
 
   const monthMatrix = getMonthMatrix(year, month);

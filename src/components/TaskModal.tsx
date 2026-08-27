@@ -118,6 +118,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
   const [dispatchedBy, setDispatchedBy] = useState('');
   const [isCoreTask, setIsCoreTask] = useState(false);
   const [reminders, setReminders] = useState<TaskReminder[]>([]);
+  // Ngày chỉ định nhắc việc cụ thể (Tách bạch với việc thực hiện định kỳ)
+  const [hasSpecificReminder, setHasSpecificReminder] = useState(false);
+  const [specificReminderDate, setSpecificReminderDate] = useState('');
+  const [specificReminderTime, setSpecificReminderTime] = useState('08:30');
+  const [specificReminderNote, setSpecificReminderNote] = useState('');
 
   // Attachments State
   const [dispatchAttachments, setDispatchAttachments] = useState<TaskAttachment[]>([]);
@@ -198,6 +203,26 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setDispatchAttachments(initialTask.attachments || []);
       setProofAttachments(initialTask.proofAttachments || []);
       
+      // Sync specific reminder
+      const specificRem = initialTask.reminders?.find((r) => r.type === 'SPECIFIC_DATE');
+      setHasSpecificReminder(!!initialTask.hasSpecificReminder || !!specificRem);
+      setSpecificReminderDate(
+        initialTask.specificReminderDate ||
+        specificRem?.specificDate ||
+        initialTask.dueDate ||
+        formatISODate(new Date())
+      );
+      setSpecificReminderTime(
+        initialTask.specificReminderTime ||
+        specificRem?.specificTime ||
+        '08:30'
+      );
+      setSpecificReminderNote(
+        initialTask.specificReminderNote ||
+        specificRem?.note ||
+        ''
+      );
+      
       const currentMemberProg = currentUser?.id ? initialTask.memberProgress?.[currentUser.id] : undefined;
       setMemberCompletionNote(currentMemberProg?.completionNote || initialTask.completionNote || '');
     } else {
@@ -209,6 +234,11 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       setStartDate(formatISODate(new Date()));
       setDueDate(initialDate || formatISODate(new Date()));
       setDueTime('17:00');
+
+      setHasSpecificReminder(false);
+      setSpecificReminderDate(initialDate || formatISODate(new Date()));
+      setSpecificReminderTime('08:30');
+      setSpecificReminderNote('');
 
       const defaultMember = defaultAssigneeId
         ? availableAssignees.find((a) => a.id === defaultAssigneeId)
@@ -436,6 +466,27 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       return;
     }
 
+    let finalReminders = [...reminders];
+    if (hasSpecificReminder && specificReminderDate) {
+      const specificIso = `${specificReminderDate}T${specificReminderTime || '08:30'}:00`;
+      const filtered = finalReminders.filter((r) => r.type !== 'SPECIFIC_DATE');
+      const specificRem: TaskReminder = {
+        id: `rem-spec-${Date.now()}`,
+        taskId: initialTask?.id || '',
+        type: 'SPECIFIC_DATE',
+        specificDate: specificReminderDate,
+        specificTime: specificReminderTime || '08:30',
+        remindAt: new Date(specificIso).toISOString(),
+        isSent: false,
+        channel: 'WEB_PUSH',
+        label: `Ngày chỉ định: ${formatDateVietnamese(specificReminderDate)} (${specificReminderTime || '08:30'})`,
+        note: specificReminderNote || 'Nhắc nhở công việc theo ngày chỉ định cụ thể',
+      };
+      finalReminders = [specificRem, ...filtered];
+    } else {
+      finalReminders = finalReminders.filter((r) => r.type !== 'SPECIFIC_DATE');
+    }
+
     onSave({
       title: title.trim(),
       description: description.trim(),
@@ -453,10 +504,14 @@ export const TaskModal: React.FC<TaskModalProps> = ({
       completedMemberIds: [],
       receivedMemberIds: [],
       memberProgress: {},
-      reminders,
+      reminders: finalReminders,
+      hasSpecificReminder,
+      specificReminderDate: hasSpecificReminder ? specificReminderDate : undefined,
+      specificReminderTime: hasSpecificReminder ? specificReminderTime : undefined,
+      specificReminderNote: hasSpecificReminder ? specificReminderNote : undefined,
       isCoreTask,
       frequencyType,
-      repeatEndDate,
+      repeatEndDate: frequencyType !== 'ADHOC' ? repeatEndDate : undefined,
       isUrgentDispatch,
       dispatchedBy: isUrgentDispatch
         ? dispatchedBy || `${currentUser?.name} (${currentUser?.roleTitle})`
@@ -681,8 +736,8 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 </div>
               )}
 
-              {/* Priority & Frequency Row */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {/* CARD 1: PRIORITY & CORE TASK */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Priority */}
                 <div>
                   <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
@@ -696,24 +751,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     <option value="LOW">Thấp (Bình thường)</option>
                     <option value="MEDIUM">Trung bình (Ưu tiên chuẩn)</option>
                     <option value="HIGH">Cao (Khẩn trương xử lý)</option>
-                  </select>
-                </div>
-
-                {/* Frequency */}
-                <div>
-                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                    Tần suất thực hiện
-                  </label>
-                  <select
-                    value={frequencyType}
-                    onChange={(e) => setFrequencyType(e.target.value as TaskFrequency)}
-                    className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-sm text-slate-900 dark:text-white font-semibold"
-                  >
-                    <option value="ADHOC">Đột xuất (Một lần)</option>
-                    <option value="ONGOING">Thường xuyên, xuyên suốt</option>
-                    <option value="DAILY">Hằng ngày (Tự động lặp lại theo ngày)</option>
-                    <option value="WEEKLY">Hằng tuần (Lặp lại theo tuần)</option>
-                    <option value="MONTHLY">Hằng tháng (Lặp lại theo tháng)</option>
                   </select>
                 </div>
 
@@ -731,12 +768,161 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 </div>
               </div>
 
-              {/* VIETNAM 24-HOUR CLOCK & DUE DATES */}
+              {/* CARD 2: TẦN SUẤT THỰC HIỆN NHIỆM VỤ (Định kỳ / Đột xuất - Tách biệt) */}
+              <div className="p-3.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
+                    <Repeat className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                    <span>1. Tần suất thực hiện công việc (Định kỳ / Đột xuất)</span>
+                  </div>
+                  <span className="text-[10px] px-2 py-0.5 rounded-xs bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono font-bold">
+                    {frequencyType === 'ADHOC' ? 'Thực hiện 1 lần' : 'Chu kỳ lặp tự động'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                      Tần suất thực hiện
+                    </label>
+                    <select
+                      value={frequencyType}
+                      onChange={(e) => setFrequencyType(e.target.value as TaskFrequency)}
+                      className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-sm text-slate-900 dark:text-white font-semibold"
+                    >
+                      <option value="ADHOC">Đột xuất (Một lần theo vụ việc)</option>
+                      <option value="ONGOING">Thường xuyên, xuyên suốt</option>
+                      <option value="DAILY">Định kỳ Hằng ngày (Tự động lặp theo ngày)</option>
+                      <option value="WEEKLY">Định kỳ Hằng tuần (Lặp lại theo tuần)</option>
+                      <option value="MONTHLY">Định kỳ Hằng tháng (Lặp lại theo tháng)</option>
+                    </select>
+                  </div>
+
+                  {frequencyType !== 'ADHOC' && (
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                        Hạn chót chu kỳ lặp lại
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="date"
+                          value={repeatEndDate}
+                          onChange={(e) => setRepeatEndDate(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-sm font-medium"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setRepeatEndDate(`${new Date().getFullYear()}-12-31`)}
+                          className="px-2 py-1.5 text-[10px] font-bold bg-slate-200 dark:bg-slate-700 rounded-sm whitespace-nowrap"
+                        >
+                          Hết năm {new Date().getFullYear()}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* CARD 3: NGÀY CHỈ ĐỊNH NHẮC VIỆC CỤ THỂ (TÁCH BIỆT VỚI ĐỊNH KỲ) */}
+              <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-900 rounded-sm space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-900 dark:text-amber-200">
+                    <Bell className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                    <span>2. Ngày chỉ định nhắc việc cụ thể (Lịch nhắc hẹn)</span>
+                  </div>
+                  <label className="flex items-center gap-2 cursor-pointer text-xs font-bold text-amber-900 dark:text-amber-300">
+                    <input
+                      type="checkbox"
+                      checked={hasSpecificReminder}
+                      onChange={(e) => setHasSpecificReminder(e.target.checked)}
+                      className="w-4 h-4 rounded text-amber-600 border-amber-300 focus:ring-amber-500"
+                    />
+                    <span>Bật hẹn ngày nhắc cụ thể</span>
+                  </label>
+                </div>
+
+                <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                  Thiết lập ngày và giờ cụ thể để hệ thống tự động phát chuông cảnh báo và gửi thông báo nhắc việc đến cán bộ (tách biệt riêng với việc thực hiện định kỳ).
+                </p>
+
+                {hasSpecificReminder && (
+                  <div className="p-3 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800/60 rounded-sm space-y-3 animate-in fade-in duration-150">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          📅 Ngày chỉ định nhắc việc <span className="text-rose-500">*</span>
+                        </label>
+                        <input
+                          type="date"
+                          required={hasSpecificReminder}
+                          value={specificReminderDate}
+                          onChange={(e) => setSpecificReminderDate(e.target.value)}
+                          className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-sm font-semibold"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          ⏰ Giờ phát thông báo nhắc (24h)
+                        </label>
+                        <input
+                          type="text"
+                          pattern="^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$"
+                          value={specificReminderTime}
+                          onChange={(e) => setSpecificReminderTime(e.target.value)}
+                          placeholder="08:30"
+                          className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-sm font-mono font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Presets for Reminder Hour */}
+                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                      <span className="text-[10px] font-bold text-slate-500 uppercase">Khung giờ nhắc:</span>
+                      {[
+                        { label: '07:30 (Đầu ca sáng)', value: '07:30' },
+                        { label: '08:30 (Giờ làm việc)', value: '08:30' },
+                        { label: '11:00 (Trước trưa)', value: '11:00' },
+                        { label: '14:00 (Đầu ca chiều)', value: '14:00' },
+                        { label: '16:30 (Cuối chiều)', value: '16:30' },
+                      ].map((p) => (
+                        <button
+                          key={p.value}
+                          type="button"
+                          onClick={() => setSpecificReminderTime(p.value)}
+                          className={`px-2 py-0.5 text-[10px] rounded-xs font-mono font-semibold border ${
+                            specificReminderTime === p.value
+                              ? 'bg-amber-600 text-white border-amber-600'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                          }`}
+                        >
+                          {p.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Ghi chú nội dung khi đến ngày nhắc việc (Tùy chọn)
+                      </label>
+                      <input
+                        type="text"
+                        value={specificReminderNote}
+                        onChange={(e) => setSpecificReminderNote(e.target.value)}
+                        placeholder="VD: Kiểm tra số liệu thẩm định, đôn đốc đơn vị cơ sở gửi báo cáo..."
+                        className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-sm text-slate-900 dark:text-white"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* CARD 4: VIETNAM 24-HOUR CLOCK & DUE DATES */}
               <div className="p-3.5 bg-slate-50 dark:bg-slate-850 border border-slate-200 dark:border-slate-800 rounded-sm space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
                     <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                    <span>Thời hạn hoàn thành & Đồng hồ 24 giờ (Việt Nam)</span>
+                    <span>3. Thời hạn hoàn thành & Đồng hồ 24 giờ (Việt Nam)</span>
                   </div>
                 </div>
 
@@ -801,31 +987,6 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                     </button>
                   ))}
                 </div>
-
-                {/* Recurring end period if recurring */}
-                {frequencyType !== 'ADHOC' && (
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="text-slate-600 dark:text-slate-400 flex items-center gap-1">
-                      <Repeat className="w-3.5 h-3.5 text-indigo-500" />
-                      <span>Thực hiện định kỳ đến hết năm hoặc ngày chỉ định:</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="date"
-                        value={repeatEndDate}
-                        onChange={(e) => setRepeatEndDate(e.target.value)}
-                        className="px-2 py-1 text-xs bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-sm"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setRepeatEndDate(`${new Date().getFullYear()}-12-31`)}
-                        className="px-2 py-1 text-[10px] font-bold bg-slate-200 dark:bg-slate-700 rounded-sm hover:bg-slate-300"
-                      >
-                        Hết năm ({new Date().getFullYear()})
-                      </button>
-                    </div>
-                  </div>
-                )}
               </div>
 
               {/* Description / Instructions */}
@@ -954,6 +1115,12 @@ export const TaskModal: React.FC<TaskModalProps> = ({
                 <span className="px-1.5 py-0.2 rounded-sm text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono">
                   {initialTask.frequencyType === 'DAILY' ? 'HẰNG NGÀY' : initialTask.frequencyType === 'WEEKLY' ? 'HẰNG TUẦN' : initialTask.frequencyType === 'MONTHLY' ? 'HẰNG THÁNG' : initialTask.frequencyType === 'ONGOING' ? 'XUYÊN SUỐT' : 'ĐỘT XUẤT'}
                 </span>
+                {initialTask.hasSpecificReminder && initialTask.specificReminderDate && (
+                  <span className="px-1.5 py-0.2 rounded-sm text-[10px] font-bold bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-850 font-mono flex items-center gap-1">
+                    <Bell className="w-3 h-3 text-amber-600" />
+                    Nhắc ngày: {formatDateVietnamese(initialTask.specificReminderDate)} {initialTask.specificReminderTime && `(${initialTask.specificReminderTime})`}
+                  </span>
+                )}
                 <span className="px-1.5 py-0.2 rounded-sm text-[10px] font-mono text-slate-500">
                   Hạn chót: <strong className="text-slate-800 dark:text-slate-200">{formatDateVietnamese(initialTask.dueDate)} {initialTask.dueTime && `(${initialTask.dueTime})`}</strong>
                 </span>

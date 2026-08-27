@@ -19,12 +19,11 @@ interface LoginScreenProps {
   onLoginSuccess: (user: AccountUser) => void;
 }
 
-export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess }) => {
+export const LoginScreen: React.FC<LoginScreenProps> = ({ users = [], onLoginSuccess }) => {
   const [usernameOrEmail, setUsernameOrEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
-  const [rememberMe, setRememberMe] = useState(true);
   const [isCapsLockOn, setIsCapsLockOn] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -62,7 +61,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
     const trimmedPass = password.trim();
 
     if (!trimmedInput) {
-      setErrorMessage('Vui lòng nhập tên đăng nhập hoặc địa chỉ email.');
+      setErrorMessage('Vui lòng nhập tên đăng nhập hoặc địa chỉ email của cán bộ.');
       return;
     }
 
@@ -71,17 +70,38 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
       return;
     }
 
-    const matchedUser = users.find(
-      (u) =>
-        (u.username.toLowerCase() === trimmedInput || u.email.toLowerCase() === trimmedInput) &&
-        (u.password === trimmedPass || (!u.password && trimmedPass === '123456') || trimmedPass === (u.role === 'ADMIN' ? 'Admin@123' : 'Member@123'))
-    );
+    // Match against current users list (includes any newly created or updated accounts)
+    const matchedUser = users.find((u) => {
+      const uName = (u.username || '').toLowerCase().trim();
+      const uEmail = (u.email || '').toLowerCase().trim();
+      const uFullName = (u.name || '').toLowerCase().trim();
+
+      const isIdentifierMatch =
+        uName === trimmedInput ||
+        uEmail === trimmedInput ||
+        uFullName === trimmedInput ||
+        (u.id === 'admin-1' && (trimmedInput === 'admin' || trimmedInput === 'admin.bao')) ||
+        (u.id === 'member-1' && (trimmedInput === 'member' || trimmedInput === 'khoa.tv' || trimmedInput === 'trankhoa'));
+
+      if (!isIdentifierMatch) return false;
+
+      // Check password
+      if (u.password) {
+        return u.password === trimmedPass;
+      }
+      // Fallback defaults
+      if (trimmedPass === '123456') return true;
+      if (u.role === 'ADMIN' && (trimmedPass === 'Admin@123' || trimmedPass === 'Admin@456')) return true;
+      if (u.role === 'MEMBER' && trimmedPass === 'Member@123') return true;
+
+      return false;
+    });
 
     if (matchedUser) {
       onLoginSuccess(matchedUser);
     } else {
       setErrorMessage(
-        'Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại thông tin.'
+        'Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại thông tin tài khoản được cấp.'
       );
     }
   };
@@ -112,7 +132,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
                 HỆ THỐNG ĐIỀU HÀNH CÔNG VỤ
               </span>
               <span className="text-[10px] uppercase font-extrabold tracking-widest px-2 py-0.5 rounded-xs bg-indigo-600 text-white font-mono shadow-sm">
-                GOV PORTAL
+                BẢO MẬT NỘI BỘ
               </span>
             </div>
             <p className="text-xs text-slate-300 font-medium tracking-wide">
@@ -131,9 +151,9 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
         </div>
       </header>
 
-      {/* MAIN CONTAINER: Streamlined Login Card */}
-      <main className="relative z-10 my-auto py-8 flex items-center justify-center w-full">
-        <div className="w-full max-w-md bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-md shadow-2xl overflow-hidden">
+      {/* MAIN CONTAINER: Centered Secure Login Card */}
+      <main className="relative z-10 my-auto py-8 flex flex-col items-center justify-center w-full max-w-md mx-auto">
+        <div className="w-full bg-slate-900/95 backdrop-blur-2xl border border-slate-700/80 rounded-md shadow-2xl overflow-hidden">
           {/* Card Top Accent Header */}
           <div className="h-1.5 w-full bg-gradient-to-r from-indigo-500 via-indigo-600 to-blue-500" />
 
@@ -144,10 +164,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
                 <Lock className="w-6 h-6" />
               </div>
               <h1 className="text-xl sm:text-2xl font-extrabold uppercase tracking-tight text-white">
-                Đăng Nhập Hệ Thống
+                Đăng Nhập Cán Bộ
               </h1>
               <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                Nhập tài khoản và mật khẩu được cấp để truy cập vào hệ thống điều hành công việc
+                Cổng đăng nhập an toàn, bảo mật thông tin nội bộ cơ quan
               </p>
             </div>
 
@@ -160,7 +180,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
             )}
 
             {/* FORM LOGIN */}
-            <form onSubmit={handleLogin} className="space-y-4">
+            <form onSubmit={handleLogin} className="space-y-4 pt-1">
               {/* Username or Email */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
@@ -175,7 +195,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
                     value={usernameOrEmail}
                     onChange={(e) => setUsernameOrEmail(e.target.value)}
                     onKeyUp={handleKeyUp}
-                    placeholder="Nhập tên đăng nhập hoặc email..."
+                    placeholder="Nhập tên đăng nhập của cán bộ..."
                     className="w-full pl-10 pr-3 py-2.5 bg-slate-800/90 border border-slate-700 rounded-sm text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 font-medium transition-colors"
                   />
                 </div>
@@ -184,7 +204,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
               {/* Password */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-300 mb-1.5">
-                  Mật khẩu <span className="text-rose-400">*</span>
+                  Mật khẩu xác thực <span className="text-rose-400">*</span>
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -214,21 +234,13 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
                 )}
               </div>
 
-              {/* Session Security Policy */}
-              <div className="flex items-center gap-2 text-xs pt-1 text-slate-400">
-                <Clock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="text-[11px] text-slate-400">
-                  Phiên làm việc duy trì trong 1 lần đăng nhập (Tắt hệ thống sẽ tự động yêu cầu đăng nhập lại).
-                </span>
-              </div>
-
               {/* Submit Action Button */}
               <button
                 type="submit"
-                className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-sm shadow-xl transition-all flex items-center justify-center gap-2 mt-2"
+                className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-sm shadow-xl transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer"
               >
                 <LogIn className="w-4 h-4" />
-                <span>ĐĂNG NHẬP</span>
+                <span>XÁC THỰC & ĐĂNG NHẬP</span>
               </button>
             </form>
           </div>
@@ -237,7 +249,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
           <div className="px-6 py-3 bg-slate-950/80 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
             <div className="flex items-center gap-1.5 text-emerald-400">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Kết nối bảo mật TLS 1.3</span>
+              <span>Bảo mật dữ liệu công vụ</span>
             </div>
             <span className="font-mono text-[10px] text-slate-500">Giám sát 24/7</span>
           </div>
@@ -252,9 +264,10 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users, onLoginSuccess 
         <div className="flex items-center gap-4 text-[10px] font-mono text-slate-300">
           <span>Phiên bản v3.5.0 Enterprise</span>
           <span>•</span>
-          <span>Hỗ trợ kỹ thuật: 1900-8888</span>
+          <span>Bảo mật TLS 1.3</span>
         </div>
       </footer>
     </div>
   );
 };
+

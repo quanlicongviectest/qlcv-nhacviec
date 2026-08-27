@@ -2,15 +2,15 @@ import { Task, AccountUser, NotificationLog, SecurityAuditLog, AdminReminderMess
 import { INITIAL_USERS, DEFAULT_DUTY_OPTIONS } from '../mockData';
 
 const STORAGE_KEYS = {
-  USERS: 'gov_taskflow_users_v7',
-  TASKS: 'gov_taskflow_tasks_v7',
-  NOTIFICATIONS: 'gov_taskflow_notifs_v7',
-  AUDIT_LOGS: 'gov_taskflow_audit_logs_v7',
-  ADMIN_REMINDERS: 'gov_taskflow_admin_reminders_v7',
-  STORAGE_CONFIG: 'gov_taskflow_storage_config_v7',
-  DUTY_OPTIONS: 'gov_taskflow_duty_options_v7',
-  AUTH_USER: 'gov_taskflow_auth_current_user_v7',
-  AUTH_STATUS: 'gov_taskflow_auth_status_v7',
+  USERS: 'gov_taskflow_users_v8',
+  TASKS: 'gov_taskflow_tasks_v8',
+  NOTIFICATIONS: 'gov_taskflow_notifs_v8',
+  AUDIT_LOGS: 'gov_taskflow_audit_logs_v8',
+  ADMIN_REMINDERS: 'gov_taskflow_admin_reminders_v8',
+  STORAGE_CONFIG: 'gov_taskflow_storage_config_v8',
+  DUTY_OPTIONS: 'gov_taskflow_duty_options_v8',
+  AUTH_USER: 'gov_taskflow_auth_current_user_v8',
+  AUTH_STATUS: 'gov_taskflow_auth_status_v8',
 };
 
 export const DEFAULT_STORAGE_CONFIG: SystemStorageConfig = {
@@ -46,9 +46,15 @@ export const storageService = {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.USERS);
       if (data) {
-        const parsed = JSON.parse(data);
+        const parsed: AccountUser[] = JSON.parse(data);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
+          // Verify if it contains the updated personnel (e.g. Trần Văn Khoa)
+          const hasNewPersonnel = parsed.some(
+            (u) => u.name === 'Trần Văn Khoa' || u.name === 'Khoàng Văn Thoả' || u.name === 'Hạng A Súa'
+          );
+          if (hasNewPersonnel) {
+            return parsed;
+          }
         }
       }
     } catch (e) {
@@ -66,6 +72,20 @@ export const storageService = {
     } catch (e) {
       console.error('Error saving users:', e);
     }
+  },
+
+  updateUser(updatedUser: AccountUser): AccountUser[] {
+    const current = this.getUsers();
+    const next = current.map((u) => (u.id === updatedUser.id ? updatedUser : u));
+    this.saveUsers(next);
+    return next;
+  },
+
+  addUser(newUser: AccountUser): AccountUser[] {
+    const current = this.getUsers();
+    const next = [...current, newUser];
+    this.saveUsers(next);
+    return next;
   },
 
   // Duty Options Persistence

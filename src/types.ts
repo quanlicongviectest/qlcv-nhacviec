@@ -62,11 +62,15 @@ export interface SubTask {
 export interface TaskReminder {
   id: string;
   taskId: string;
+  type?: 'RELATIVE' | 'SPECIFIC_DATE' | 'DAILY_RECURRING'; // Phân loại: Trước hạn, Theo ngày chỉ định cụ thể, hoặc Lặp lại hằng ngày
+  specificDate?: string; // YYYY-MM-DD - Ngày chỉ định nhắc việc cụ thể
+  specificTime?: string; // HH:mm - Giờ chỉ định nhắc trong ngày
   remindAt: string; // ISO string
   isSent: boolean;
   channel: NotificationChannel;
   offsetMinutes?: number; // e.g. 0 (at due time), 15, 60, 1440 (1 day)
   label?: string;
+  note?: string; // Ghi chú lưu ý khi phát thông báo nhắc việc
 }
 
 export interface TaskAttachment {
@@ -125,9 +129,14 @@ export interface Task {
   dispatchedBy?: string; // Tên quản trị viên giao
   isLocked?: boolean; // Khóa sau khi tạo
   isCoreTask?: boolean; // Nhiệm vụ chính, trọng tâm
-  frequencyType?: TaskFrequency; // 'ONGOING' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ADHOC'
+  frequencyType?: TaskFrequency; // 'ONGOING' | 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'ADHOC' (Tần suất thực hiện nhiệm vụ)
   repeatEndDate?: string; // Hạn chót chu kỳ lặp lại (VD: 31/12/2026 - Đến hết năm)
   assignedSpecialty?: string;
+  // Ngày chỉ định nhắc việc cụ thể (Tách bạch riêng với tần suất thực hiện định kỳ)
+  hasSpecificReminder?: boolean;
+  specificReminderDate?: string; // YYYY-MM-DD - Ngày chỉ định nhắc việc cụ thể
+  specificReminderTime?: string; // HH:mm - Giờ chỉ định nhắc việc trong ngày đó
+  specificReminderNote?: string; // Nội dung ghi chú kèm theo khi đến ngày nhắc
 }
 
 export interface NotificationLog {

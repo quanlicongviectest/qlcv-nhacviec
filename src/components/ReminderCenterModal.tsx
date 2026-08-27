@@ -192,12 +192,24 @@ export const ReminderCenterModal: React.FC<ReminderCenterModalProps> = ({
                           <span className="font-bold text-slate-900 dark:text-white truncate">
                             {job.taskTitle}
                           </span>
-                          <span className="px-1.5 py-0.2 rounded-sm bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 text-[10px] font-mono font-bold uppercase border border-indigo-200 dark:border-indigo-900">
-                            {job.channel}
-                          </span>
+                          {job.type === 'SPECIFIC_DATE' ? (
+                            <span className="px-1.5 py-0.2 rounded-sm bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-mono font-bold uppercase border border-amber-200 dark:border-amber-900">
+                              CHỈ ĐỊNH NGÀY
+                            </span>
+                          ) : (
+                            <span className="px-1.5 py-0.2 rounded-sm bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 text-[10px] font-mono font-bold uppercase border border-indigo-200 dark:border-indigo-900">
+                              {job.channel}
+                            </span>
+                          )}
                         </div>
                         <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <span>Mốc giờ: {new Date(job.remindAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })} (24h) ({job.label || 'Tùy chỉnh'})</span>
+                          {job.type === 'SPECIFIC_DATE' ? (
+                            <span>
+                              📅 Ngày nhắc: <strong>{job.specificDate || new Date(job.remindAt).toLocaleDateString('vi-VN')}</strong> lúc <strong>{job.specificTime || new Date(job.remindAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })}</strong> {job.note && `• "${job.note}"`}
+                            </span>
+                          ) : (
+                            <span>Mốc giờ: {new Date(job.remindAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false })} (24h) ({job.label || 'Tùy chỉnh'})</span>
+                          )}
                         </div>
                       </div>
 

@@ -195,13 +195,18 @@ export default function App() {
               taskRemindersChanged = true;
               hasChanges = true;
 
+              const isSpecific = rem.type === 'SPECIFIC_DATE';
+              const logMsg = isSpecific
+                ? `📅 Đến ngày chỉ định nhắc việc: "${task.title}". ${rem.note ? `Nội dung: ${rem.note}` : `Hạn hoàn thành: ${task.dueDate} (${task.dueTime || '24h'})`}`
+                : `Đến hạn công việc: "${task.title}". Hạn chót: ${task.dueDate} ${task.dueTime || ''} (24h)`;
+
               const notifLog: NotificationLog = {
                 id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
                 taskId: task.id,
                 taskTitle: task.title,
                 priority: task.priority,
                 targetUserId: currentUser.id,
-                message: `Đến hạn công việc: "${task.title}". Hạn chót: ${task.dueDate} ${task.dueTime || ''} (24h)`,
+                message: logMsg,
                 timestamp: new Date().toISOString(),
                 isRead: false,
                 channel: rem.channel,
@@ -209,9 +214,14 @@ export default function App() {
 
               newNotifications.push(notifLog);
 
-              triggerBrowserNotification(`🔔 Nhắc nhở: ${task.title}`, {
-                body: `Hạn chót công việc: ${task.dueDate} ${task.dueTime || ''}. Hãy kiểm tra và xử lý ngay!`,
-              });
+              triggerBrowserNotification(
+                isSpecific ? `📅 Đến ngày hẹn nhắc việc: ${task.title}` : `🔔 Nhắc nhở hạn chót: ${task.title}`,
+                {
+                  body: isSpecific && rem.note
+                    ? `${rem.note} (Hạn hoàn thành: ${task.dueDate} ${task.dueTime || ''})`
+                    : `Hạn chót công việc: ${task.dueDate} ${task.dueTime || ''}. Hãy kiểm tra và xử lý ngay!`,
+                }
+              );
 
               return { ...rem, isSent: true };
             }
