@@ -1,0 +1,6 @@
+{
+  "name": "Quản Lý Công Việc & Lịch Nhắc Nhở",
+  "description": "Ứng dụng quản lý công việc và báo cáo cơ quan tối ưu hiệu năng với phân hệ quản lý tài khoản linh hoạt, quản lý tiến độ độc lập theo từng tài khoản, hệ thống thông báo riêng biệt và giao việc khẩn cấp.",
+  "requestFramePermissions": ["notifications"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
