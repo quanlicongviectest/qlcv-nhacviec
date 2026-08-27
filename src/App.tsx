@@ -136,6 +136,66 @@ export default function App() {
     search: '',
   });
 
+  // Centralized Server Database Loader & Multi-Device Polling Engine
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadCentralizedData = async () => {
+      try {
+        const data = await storageService.fetchCentralizedData();
+        if (!isMounted || !data) return;
+
+        if (Array.isArray(data.users) && data.users.length > 0) {
+          setUsers(data.users);
+          // Keep current user in sync if already logged in
+          setCurrentUser((prev) => {
+            if (!prev) return data.users[0];
+            const updated = data.users.find((u) => u.id === prev.id);
+            return updated || prev;
+          });
+        }
+        if (Array.isArray(data.tasks)) {
+          setTasks(data.tasks);
+        }
+        if (Array.isArray(data.dutyOptions)) {
+          setDutyOptions(data.dutyOptions);
+        }
+        if (Array.isArray(data.notifications)) {
+          setNotifications(data.notifications);
+        }
+        if (Array.isArray(data.adminReminders)) {
+          setAdminReminders(data.adminReminders);
+        }
+        if (Array.isArray(data.auditLogs)) {
+          setAuditLogs(data.auditLogs);
+        }
+        if (data.storageConfig) {
+          setStorageConfig(data.storageConfig);
+        }
+      } catch (err) {
+        console.warn('Central database polling error:', err);
+      }
+    };
+
+    // Initial load on mount
+    loadCentralizedData();
+
+    // Live background polling every 10 seconds (keeps Cốc Cốc, Edge, Chrome, Safari in sync)
+    const syncInterval = setInterval(loadCentralizedData, 10000);
+
+    // Sync immediately when tab gets focused
+    const handleWindowFocus = () => {
+      loadCentralizedData();
+    };
+    window.addEventListener('focus', handleWindowFocus);
+
+    return () => {
+      isMounted = false;
+      clearInterval(syncInterval);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, []);
+
   // Persistence synchronizers
   useEffect(() => {
     storageService.saveTasks(tasks);
@@ -650,8 +710,8 @@ export default function App() {
   };
 
   // Restore Database from JSON file
-  const handleRestoreData = (jsonContent: string) => {
-    const result = storageService.importFullBackup(jsonContent);
+  const handleRestoreData = async (jsonContent: string) => {
+    const result = await storageService.importFullBackup(jsonContent);
     if (result.success) {
       setTasks(storageService.getTasks());
       setUsers(storageService.getUsers());

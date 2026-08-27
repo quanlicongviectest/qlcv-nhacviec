@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AccountUser } from '../types';
+import { storageService } from '../services/storage';
 import loginBackground from '../assets/images/nam_nhun_background_1787543053237.jpg';
 
 interface LoginScreenProps {
@@ -24,6 +25,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users = [], onLoginSuc
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
   const [isCapsLockOn, setIsCapsLockOn] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
 
@@ -53,11 +55,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users = [], onLoginSuc
     setIsCapsLockOn(e.getModifierState('CapsLock'));
   };
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage('');
 
-    const trimmedInput = usernameOrEmail.trim().toLowerCase();
+    const trimmedInput = usernameOrEmail.trim();
     const trimmedPass = password.trim();
 
     if (!trimmedInput) {
@@ -70,39 +72,54 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users = [], onLoginSuc
       return;
     }
 
-    // Match against current users list (includes any newly created or updated accounts)
-    const matchedUser = users.find((u) => {
-      const uName = (u.username || '').toLowerCase().trim();
-      const uEmail = (u.email || '').toLowerCase().trim();
-      const uFullName = (u.name || '').toLowerCase().trim();
+    setIsLoading(true);
 
-      const isIdentifierMatch =
-        uName === trimmedInput ||
-        uEmail === trimmedInput ||
-        uFullName === trimmedInput ||
-        (u.id === 'admin-1' && (trimmedInput === 'admin' || trimmedInput === 'admin.bao')) ||
-        (u.id === 'member-1' && (trimmedInput === 'member' || trimmedInput === 'khoa.tv' || trimmedInput === 'trankhoa'));
+    try {
+      // 1. Authenticate with Centralized Server Database
+      const result = await storageService.loginOnServer(trimmedInput, trimmedPass);
 
-      if (!isIdentifierMatch) return false;
-
-      // Check password
-      if (u.password) {
-        return u.password === trimmedPass;
+      if (result.success && result.user) {
+        onLoginSuccess(result.user);
+        return;
       }
-      // Fallback defaults
-      if (trimmedPass === '123456') return true;
-      if (u.role === 'ADMIN' && (trimmedPass === 'Admin@123' || trimmedPass === 'Admin@456')) return true;
-      if (u.role === 'MEMBER' && trimmedPass === 'Member@123') return true;
 
-      return false;
-    });
+      // 2. Fallback to passed users array if server is temporarily unreachable
+      const lowerInput = trimmedInput.toLowerCase();
+      const matchedUser = users.find((u) => {
+        const uName = (u.username || '').toLowerCase().trim();
+        const uEmail = (u.email || '').toLowerCase().trim();
+        const uFullName = (u.name || '').toLowerCase().trim();
 
-    if (matchedUser) {
-      onLoginSuccess(matchedUser);
-    } else {
-      setErrorMessage(
-        'Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại thông tin tài khoản được cấp.'
-      );
+        const isIdentifierMatch =
+          uName === lowerInput ||
+          uEmail === lowerInput ||
+          uFullName === lowerInput ||
+          (u.id === 'admin-1' && (lowerInput === 'admin' || lowerInput === 'admin.bao')) ||
+          (u.id === 'member-1' && (lowerInput === 'member' || lowerInput === 'khoa.tv' || lowerInput === 'trankhoa'));
+
+        if (!isIdentifierMatch) return false;
+
+        if (u.password) {
+          return u.password === trimmedPass;
+        }
+        if (trimmedPass === '123456') return true;
+        if (u.role === 'ADMIN' && (trimmedPass === 'Admin@123' || trimmedPass === 'Admin@456')) return true;
+        if (u.role === 'MEMBER' && trimmedPass === 'Member@123') return true;
+        return false;
+      });
+
+      if (matchedUser) {
+        storageService.setAuthSession(matchedUser);
+        onLoginSuccess(matchedUser);
+      } else {
+        setErrorMessage(
+          result.message || 'Tên đăng nhập hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại thông tin tài khoản được cấp.'
+        );
+      }
+    } catch (err) {
+      setErrorMessage('Lỗi kết nối máy chủ xác thực. Vui lòng thử lại.');
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -237,10 +254,15 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ users = [], onLoginSuc
               {/* Submit Action Button */}
               <button
                 type="submit"
-                className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-sm shadow-xl transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer"
+                disabled={isLoading}
+                className="w-full py-3 px-4 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-800 active:scale-[0.99] text-white font-bold text-xs uppercase tracking-wider rounded-sm shadow-xl transition-all flex items-center justify-center gap-2 mt-2 cursor-pointer disabled:cursor-not-allowed"
               >
-                <LogIn className="w-4 h-4" />
-                <span>XÁC THỰC & ĐĂNG NHẬP</span>
+                {isLoading ? (
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                ) : (
+                  <LogIn className="w-4 h-4" />
+                )}
+                <span>{isLoading ? 'ĐANG XÁC THỰC MÁY CHỦ...' : 'XÁC THỰC & ĐĂNG NHẬP'}</span>
               </button>
             </form>
           </div>

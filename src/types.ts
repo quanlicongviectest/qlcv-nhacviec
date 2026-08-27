@@ -200,7 +200,7 @@ export interface SystemStorageConfig {
   storagePath: string;
   autoSync: boolean;
   lastSyncedAt?: string;
-  storageDriver: 'LOCAL_PERSISTENT' | 'INDEXED_DB' | 'REMOTE_REST_ENDPOINT';
+  storageDriver: 'LOCAL_PERSISTENT' | 'INDEXED_DB' | 'REMOTE_REST_ENDPOINT' | 'CENTRAL_SERVER_DATABASE';
   customEndpointUri?: string;
 }
 

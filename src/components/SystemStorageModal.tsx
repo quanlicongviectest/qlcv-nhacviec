@@ -88,12 +88,17 @@ export const SystemStorageModal: React.FC<SystemStorageModalProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
       if (content) {
-        const result = onRestoreData(content);
-        setIsSuccess(result.success);
-        setSyncStatusMsg(result.message);
+        try {
+          const result = await onRestoreData(content);
+          setIsSuccess(result.success);
+          setSyncStatusMsg(result.message);
+        } catch (err: any) {
+          setIsSuccess(false);
+          setSyncStatusMsg(`Lỗi khôi phục: ${err?.message || 'Không thể đọc tệp'}`);
+        }
         setTimeout(() => setSyncStatusMsg(null), 4000);
       }
     };
@@ -227,9 +232,10 @@ export const SystemStorageModal: React.FC<SystemStorageModalProps> = ({
                     onChange={(e) => setDriver(e.target.value as any)}
                     className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-sm text-xs text-slate-800 dark:text-slate-200 font-medium"
                   >
+                    <option value="CENTRAL_SERVER_DATABASE">Cơ sở Dữ liệu Tập trung Máy chủ (Đồng bộ mọi thiết bị & trình duyệt)</option>
+                    <option value="REMOTE_REST_ENDPOINT">Đồng bộ máy chủ nội bộ (Enterprise REST API)</option>
                     <option value="LOCAL_PERSISTENT">Lưu trữ bền vững trình duyệt (Bảo vệ qua phiên)</option>
                     <option value="INDEXED_DB">Hệ thống tệp nhị phân IndexedDB</option>
-                    <option value="REMOTE_REST_ENDPOINT">Đồng bộ máy chủ nội bộ (Enterprise REST API)</option>
                   </select>
                 </div>
 
