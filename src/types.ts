@@ -163,16 +163,21 @@ export interface SecurityAuditLog {
   action:
     | 'LOGIN_SUCCESS'
     | 'LOGIN_FAILED'
+    | 'LOGOUT'
     | 'PASSWORD_CHANGED'
     | 'USER_CREATED'
     | 'USER_DELETED'
     | 'USER_UPDATED'
+    | 'TASK_CREATED'
+    | 'TASK_UPDATED'
+    | 'TASK_DELETED'
+    | 'TASK_COMPLETED'
     | 'STORAGE_SYNC'
+    | 'BACKUP_CREATED'
     | 'BACKUP_EXPORTED'
     | 'BACKUP_RESTORED'
     | 'ADMIN_REMINDER_SENT'
     | 'ACCOUNT_SWITCHED'
-    | 'TASK_DELETED'
     | 'DIRECTIVE_ACKNOWLEDGED'
     | 'STORAGE_CONFIG_UPDATED';
   details: string;

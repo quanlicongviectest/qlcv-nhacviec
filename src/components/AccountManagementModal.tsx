@@ -735,33 +735,26 @@ export const AccountManagementModal: React.FC<AccountManagementModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Credentials row: Username & Password with Toggle & Quick Reset */}
+                  {/* Credentials row: Username & Secure Masked Status */}
                   <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-700/60 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-850/60 p-2 rounded-xs text-[11px]">
                     <div className="flex items-center gap-3 font-mono">
                       <span>
                         User: <strong className="text-indigo-600 dark:text-indigo-400 font-bold">{user.username}</strong>
                       </span>
                       <span>·</span>
-                      <span className="flex items-center gap-1">
-                        Pass: <strong className="text-emerald-600 dark:text-emerald-400 font-bold">{isShowingPass ? user.password || 'Member@123' : '••••••••'}</strong>
-                        <button
-                          type="button"
-                          onClick={() => toggleShowPassword(user.id)}
-                          className="text-slate-400 hover:text-slate-600 ml-0.5"
-                          title={isShowingPass ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-                        >
-                          {isShowingPass ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-                        </button>
+                      <span className="flex items-center gap-1 text-slate-500">
+                        Mật khẩu: <span className="text-emerald-600 dark:text-emerald-400 font-bold font-mono">••••••••</span>
+                        <span className="text-[10px] text-slate-400">(Mã hóa Bcrypt)</span>
                       </span>
                     </div>
 
                     <button
                       type="button"
                       onClick={() => handleResetPassword(user)}
-                      className="text-[10px] font-bold uppercase text-slate-400 hover:text-indigo-600 flex items-center gap-1"
-                      title="Đặt lại mật khẩu mặc định"
+                      className="text-[10px] font-bold uppercase text-slate-500 hover:text-indigo-600 flex items-center gap-1 cursor-pointer"
+                      title="Đặt lại mật khẩu mặc định (Member@123)"
                     >
-                      <RotateCcw className="w-3 h-3" /> Reset pass
+                      <RotateCcw className="w-3 h-3" /> Đặt lại MK
                     </button>
                   </div>
 

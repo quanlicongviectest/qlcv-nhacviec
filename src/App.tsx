@@ -136,69 +136,146 @@ export default function App() {
     search: '',
   });
 
-  // Centralized Server Database Loader & Multi-Device Polling Engine
+  // Enterprise Relational Data Loader & Realtime Push Event Stream
   useEffect(() => {
     let isMounted = true;
 
-    const loadCentralizedData = async () => {
+    const loadAllServerData = async () => {
       try {
-        const data = await storageService.fetchCentralizedData();
-        if (!isMounted || !data) return;
+        const [fetchedTasks, fetchedUsers, fetchedNotifs, fetchedReminders, fetchedAudits] = await Promise.all([
+          storageService.fetchTasksFromServer(),
+          storageService.fetchUsersFromServer(),
+          storageService.fetchNotificationsFromServer(),
+          storageService.fetchAdminRemindersFromServer(),
+          storageService.fetchAuditLogsFromServer(),
+        ]);
 
-        if (Array.isArray(data.users) && data.users.length > 0) {
-          setUsers(data.users);
-          // Keep current user in sync if already logged in
+        if (!isMounted) return;
+
+        if (Array.isArray(fetchedUsers) && fetchedUsers.length > 0) {
+          setUsers(fetchedUsers);
           setCurrentUser((prev) => {
-            if (!prev) return data.users[0];
-            const updated = data.users.find((u) => u.id === prev.id);
-            return updated || prev;
+            if (!prev) return fetchedUsers[0];
+            const found = fetchedUsers.find((u) => u.id === prev.id);
+            return found || prev;
           });
         }
-        if (Array.isArray(data.tasks)) {
-          setTasks(data.tasks);
+        if (Array.isArray(fetchedTasks)) {
+          setTasks(fetchedTasks);
         }
-        if (Array.isArray(data.dutyOptions)) {
-          setDutyOptions(data.dutyOptions);
+        if (Array.isArray(fetchedNotifs)) {
+          setNotifications(fetchedNotifs);
         }
-        if (Array.isArray(data.notifications)) {
-          setNotifications(data.notifications);
+        if (Array.isArray(fetchedReminders)) {
+          setAdminReminders(fetchedReminders);
         }
-        if (Array.isArray(data.adminReminders)) {
-          setAdminReminders(data.adminReminders);
-        }
-        if (Array.isArray(data.auditLogs)) {
-          setAuditLogs(data.auditLogs);
-        }
-        if (data.storageConfig) {
-          setStorageConfig(data.storageConfig);
+        if (Array.isArray(fetchedAudits)) {
+          setAuditLogs(fetchedAudits);
         }
       } catch (err) {
-        console.warn('Central database polling error:', err);
+        console.warn('[Realtime Stream] Initial data fetch error:', err);
       }
     };
 
-    // Initial load on mount
-    loadCentralizedData();
+    // Load initial data
+    loadAllServerData();
 
-    // Live background polling every 10 seconds (keeps Cốc Cốc, Edge, Chrome, Safari in sync)
-    const syncInterval = setInterval(loadCentralizedData, 10000);
+    // Subscribe to instant Realtime SSE Push Events (No 10s heavy polling needed!)
+    const unsubscribe = storageService.subscribeRealtimeEvents((event) => {
+      if (!isMounted) return;
 
-    // Sync immediately when tab gets focused
+      switch (event.type) {
+        case 'TASK_CREATED': {
+          const newTask: Task = event.data;
+          setTasks((prev) => [newTask, ...prev.filter((t) => t.id !== newTask.id)]);
+          soundManager.playSuccessChime();
+
+          const isAssigned =
+            Array.isArray(newTask.assignees) &&
+            currentUser &&
+            newTask.assignees.some((a) => a.id === currentUser.id);
+
+          if (isAssigned || newTask.isUrgentDispatch) {
+            const notif: NotificationLog = {
+              id: `notif-realtime-${Date.now()}`,
+              taskId: newTask.id,
+              taskTitle: newTask.title,
+              priority: newTask.isUrgentDispatch ? 'HIGH' : 'MEDIUM',
+              message: `📋 [NHIỆM VỤ MỚI] Đã nhận nhiệm vụ: "${newTask.title}".`,
+              timestamp: new Date().toISOString(),
+              isRead: false,
+              channel: 'WEB_PUSH',
+            };
+            setNotifications((prev) => [notif, ...prev]);
+            setActiveToast(notif);
+          }
+          break;
+        }
+
+        case 'TASK_UPDATED': {
+          const updated: Task = event.data;
+          setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+          break;
+        }
+
+        case 'TASK_DELETED': {
+          const { id } = event.data;
+          setTasks((prev) => prev.filter((t) => t.id !== id));
+          break;
+        }
+
+        case 'REMINDER_SENT': {
+          const rem: any = event.data;
+          setAdminReminders((prev) => [rem, ...prev.filter((r) => r.id !== rem.id)]);
+          soundManager.playNotification();
+
+          const notif: NotificationLog = {
+            id: `notif-rem-realtime-${Date.now()}`,
+            taskId: rem.task_id || 'directive',
+            taskTitle: rem.task_title || 'Chỉ đạo',
+            priority: 'HIGH',
+            message: `🚨 [Ý KIẾN CHỈ ĐẠO LÃNH ĐẠO] ${rem.sender_name}: "${rem.content}"`,
+            timestamp: new Date().toISOString(),
+            isRead: false,
+            channel: 'WEB_PUSH',
+          };
+          setNotifications((prev) => [notif, ...prev]);
+          setActiveToast(notif);
+          break;
+        }
+
+        case 'USER_UPDATED': {
+          const u: AccountUser = event.data;
+          setUsers((prev) => prev.map((item) => (item.id === u.id ? u : item)));
+          if (currentUser && currentUser.id === u.id) {
+            setCurrentUser(u);
+          }
+          break;
+        }
+
+        case 'DATABASE_SYNC': {
+          loadAllServerData();
+          break;
+        }
+      }
+    });
+
+    // Refresh when user returns to window tab
     const handleWindowFocus = () => {
-      loadCentralizedData();
+      loadAllServerData();
     };
     window.addEventListener('focus', handleWindowFocus);
 
     return () => {
       isMounted = false;
-      clearInterval(syncInterval);
+      unsubscribe();
       window.removeEventListener('focus', handleWindowFocus);
     };
-  }, []);
+  }, [currentUser?.id]);
 
-  // Persistence synchronizers
+  // Local cache synchronizers
   useEffect(() => {
-    storageService.saveTasks(tasks);
+    storageService.saveTasksLocal(tasks);
   }, [tasks]);
 
   useEffect(() => {
@@ -386,9 +463,10 @@ export default function App() {
   };
 
   // Logout handler
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setIsAuthenticated(false);
     try {
+      await storageService.logout();
       sessionStorage.removeItem(AUTH_KEY);
       sessionStorage.removeItem(CURRENT_USER_KEY);
     } catch (e) {
@@ -396,9 +474,13 @@ export default function App() {
     }
   };
 
-  // Account Management handlers
-  const handleAddUser = (newUser: AccountUser) => {
+  // Account Management handlers (Authenticated Server APIs)
+  const handleAddUser = async (newUser: AccountUser) => {
     setUsers((prev) => [...prev, newUser]);
+    const res = await storageService.createUserOnServer(newUser);
+    if (!res.success) {
+      console.warn('User creation server sync note:', res.message);
+    }
     const audit: SecurityAuditLog = {
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -410,13 +492,14 @@ export default function App() {
     setAuditLogs((prev) => [audit, ...prev]);
   };
 
-  const handleUpdateUser = (updatedUser: AccountUser) => {
+  const handleUpdateUser = async (updatedUser: AccountUser) => {
     setUsers((prev) =>
       prev.map((u) => (u.id === updatedUser.id ? updatedUser : u))
     );
     if (currentUser.id === updatedUser.id) {
       setCurrentUser(updatedUser);
     }
+    await storageService.updateUserOnServer(updatedUser);
     const audit: SecurityAuditLog = {
       id: `audit-${Date.now()}`,
       timestamp: new Date().toISOString(),
@@ -428,9 +511,11 @@ export default function App() {
     setAuditLogs((prev) => [audit, ...prev]);
   };
 
-  const handleDeleteUser = (userId: string) => {
+  const handleDeleteUser = async (userId: string) => {
     const targetUser = users.find((u) => u.id === userId);
     setUsers((prev) => prev.filter((u) => u.id !== userId));
+
+    await storageService.deleteUserOnServer(userId);
 
     const audit: SecurityAuditLog = {
       id: `audit-${Date.now()}`,
@@ -460,14 +545,14 @@ export default function App() {
     setDutyOptions((prev) => prev.filter((d) => d !== duty));
   };
 
-  // Task Actions
-  const handleSaveTask = (taskData: Partial<Task>) => {
+  // Task Actions (Authenticated Server APIs)
+  const handleSaveTask = async (taskData: Partial<Task>) => {
     if (editingTask) {
+      const updatedTask = { ...editingTask, ...taskData } as Task;
       setTasks((prev) =>
-        prev.map((t) =>
-          t.id === editingTask.id ? ({ ...t, ...taskData } as Task) : t
-        )
+        prev.map((t) => (t.id === editingTask.id ? updatedTask : t))
       );
+      await storageService.updateTaskOnServer(updatedTask);
       soundManager.playSuccessChime();
     } else {
       const assignedAssignees =
@@ -521,6 +606,7 @@ export default function App() {
         memberProgress: {},
       };
       setTasks((prev) => [newTask, ...prev]);
+      await storageService.createTaskOnServer(newTask);
       soundManager.playSuccessChime();
     }
     setIsTaskModalOpen(false);
@@ -528,7 +614,7 @@ export default function App() {
   };
 
   // Urgent Task Dispatching by Admin
-  const handleDispatchUrgentTask = (taskData: Partial<Task>) => {
+  const handleDispatchUrgentTask = async (taskData: Partial<Task>) => {
     const newUrgentTask: Task = {
       id: `task-urg-${Date.now()}`,
       title: taskData.title || '⚡ [KHẨN CẤP] Nhiệm vụ đột xuất chỉ đạo',
@@ -556,6 +642,7 @@ export default function App() {
     };
 
     setTasks((prev) => [newUrgentTask, ...prev]);
+    await storageService.createTaskOnServer(newUrgentTask);
 
     const notifLog: NotificationLog = {
       id: `log-urg-${Date.now()}`,
@@ -576,13 +663,14 @@ export default function App() {
     });
   };
 
-  // Restrict task deletion: ONLY ADMIN can delete
-  const handleDeleteTask = (taskId: string) => {
+  // Restrict task deletion: Server-side enforced
+  const handleDeleteTask = async (taskId: string) => {
     if (currentUser.role !== 'ADMIN') {
       alert('Chỉ Ban Quản trị mới có thẩm quyền xóa nhiệm vụ công vụ!');
       return;
     }
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
+    await storageService.deleteTaskOnServer(taskId);
     setIsTaskModalOpen(false);
     setEditingTask(null);
 
@@ -598,7 +686,7 @@ export default function App() {
   };
 
   // Admin Reminder Sender
-  const handleSendAdminReminder = (
+  const handleSendAdminReminder = async (
     reminderData: Omit<
       AdminReminderMessage,
       'id' | 'createdAt' | 'isAcknowledgedBy' | 'senderId' | 'senderName' | 'senderRoleTitle'
@@ -615,6 +703,22 @@ export default function App() {
     };
 
     setAdminReminders((prev) => [newReminder, ...prev]);
+
+    // Send to backend API so it broadcasts via SSE to all connected browsers instantly
+    const targetUserId = reminderData.targetType === 'SPECIFIC' && reminderData.targetUserIds?.length
+      ? reminderData.targetUserIds[0]
+      : 'ALL';
+    const targetUserName = targetUserId === 'ALL'
+      ? 'Tất cả cán bộ'
+      : (users.find(u => u.id === targetUserId)?.name || 'Cán bộ');
+
+    await storageService.sendAdminReminder({
+      task_id: reminderData.relatedTaskId,
+      task_title: reminderData.title,
+      recipient_id: targetUserId,
+      recipient_name: targetUserName,
+      content: reminderData.content || reminderData.title,
+    });
 
     // Create immediate notifications for target users
     const targetNames =
